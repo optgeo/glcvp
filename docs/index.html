@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global Land Cover Viewer</title>
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/pmtiles@3.0.6/dist/pmtiles.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+        }
+        
+        #map {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 100%;
+        }
+        
+        .info-panel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+            max-width: 320px;
+            z-index: 1000;
+        }
+        
+        .info-panel h1 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        
+        .info-panel p {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        
+        .legend {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 4px 0;
+            font-size: 11px;
+        }
+        
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            border-radius: 3px;
+            border: 1px solid rgba(0, 0, 0, 0.2);
+            flex-shrink: 0;
+        }
+        
+        .legend-label {
+            color: #444;
+        }
+        
+        .config-section {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+        }
+        
+        .config-section label {
+            display: block;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .config-section input {
+            width: 100%;
+            padding: 8px;
+            font-size: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        .config-section button {
+            margin-top: 10px;
+            padding: 8px 16px;
+            background: #4a90d9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        .config-section button:hover {
+            background: #3a7bc8;
+        }
+        
+        .hover-info {
+            position: absolute;
+            bottom: 30px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 10px 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            display: none;
+        }
+        
+        .hover-info.visible {
+            display: block;
+        }
+        
+        .hover-info strong {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <div class="info-panel">
+        <h1>🌍 Global Land Cover Viewer</h1>
+        <p>Copernicus Global Land Cover data vectorized and served as PMTiles.</p>
+        
+        <div class="legend" id="legend"></div>
+        
+        <div class="config-section">
+            <label for="pmtiles-url">PMTiles URL:</label>
+            <input type="text" id="pmtiles-url" placeholder="Enter PMTiles URL or leave empty for demo">
+            <button onclick="loadPMTiles()">Load</button>
+        </div>
+    </div>
+    
+    <div class="hover-info" id="hover-info">
+        <strong id="hover-class">-</strong>
+    </div>
+
+    <script>
+        // Land cover class definitions
+        const LAND_COVER_CLASSES = {
+            0: { name: "No data", color: "#000000" },
+            1: { name: "Shrubs", color: "#CCBA7C" },
+            2: { name: "Herbaceous vegetation", color: "#DCF064" },
+            3: { name: "Cultivated", color: "#FAFA64" },
+            4: { name: "Urban", color: "#FA0000" },
+            5: { name: "Bare/sparse vegetation", color: "#B4B4B4" },
+            6: { name: "Snow and ice", color: "#FFFFFF" },
+            7: { name: "Permanent water", color: "#0096DC" },
+            8: { name: "Herbaceous wetland", color: "#0096A0" },
+            9: { name: "Moss and lichen", color: "#FAE6A0" },
+            10: { name: "Closed forest, evergreen needle leaf", color: "#006400" },
+            11: { name: "Closed forest, evergreen broad leaf", color: "#00A000" },
+            12: { name: "Closed forest, deciduous needle leaf", color: "#003C00" },
+            13: { name: "Closed forest, deciduous broad leaf", color: "#286400" },
+            14: { name: "Closed forest, mixed", color: "#285000" },
+            15: { name: "Closed forest, unknown", color: "#1E4D2B" },
+            16: { name: "Open forest, evergreen needle leaf", color: "#788200" },
+            17: { name: "Open forest, evergreen broad leaf", color: "#8CA000" },
+            18: { name: "Open forest, deciduous needle leaf", color: "#BE9600" },
+            19: { name: "Open forest, deciduous broad leaf", color: "#966400" },
+            20: { name: "Open forest, mixed", color: "#784B00" },
+            21: { name: "Open forest, unknown", color: "#5A3C00" },
+            22: { name: "Oceans, seas", color: "#0064C8" }
+        };
+
+        // Build legend
+        function buildLegend() {
+            const legendEl = document.getElementById('legend');
+            let html = '';
+            
+            for (const [classId, info] of Object.entries(LAND_COVER_CLASSES)) {
+                if (classId === '0') continue; // Skip no data
+                html += `
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: ${info.color}"></div>
+                        <span class="legend-label">${info.name}</span>
+                    </div>
+                `;
+            }
+            
+            legendEl.innerHTML = html;
+        }
+
+        // Build fill color expression for MapLibre
+        function buildFillColorExpression() {
+            const expr = ['match', ['get', 'class']];
+            
+            for (const [classId, info] of Object.entries(LAND_COVER_CLASSES)) {
+                expr.push(parseInt(classId));
+                expr.push(info.color);
+            }
+            
+            // Default color
+            expr.push('#888888');
+            
+            return expr;
+        }
+
+        // Initialize map
+        let map;
+        let protocol;
+
+        async function initMap() {
+            // Register PMTiles protocol
+            protocol = new pmtiles.Protocol();
+            maplibregl.addProtocol("pmtiles", protocol.tile);
+
+            map = new maplibregl.Map({
+                container: 'map',
+                style: {
+                    version: 8,
+                    sources: {
+                        'osm': {
+                            type: 'raster',
+                            tiles: [
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+                            ],
+                            tileSize: 256,
+                            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                        }
+                    },
+                    layers: [
+                        {
+                            id: 'osm-base',
+                            type: 'raster',
+                            source: 'osm',
+                            minzoom: 0,
+                            maxzoom: 19
+                        }
+                    ]
+                },
+                center: [0, 20],
+                zoom: 2
+            });
+
+            map.addControl(new maplibregl.NavigationControl());
+            map.addControl(new maplibregl.ScaleControl());
+
+            // Build legend
+            buildLegend();
+
+            // Check for URL parameter
+            const urlParams = new URLSearchParams(window.location.search);
+            const pmtilesUrl = urlParams.get('pmtiles');
+            
+            if (pmtilesUrl) {
+                document.getElementById('pmtiles-url').value = pmtilesUrl;
+                map.on('load', () => loadPMTiles());
+            }
+        }
+
+        async function loadPMTiles() {
+            const url = document.getElementById('pmtiles-url').value.trim();
+            
+            if (!url) {
+                alert('Please enter a PMTiles URL');
+                return;
+            }
+
+            // Remove existing layers if any
+            if (map.getLayer('landcover-fill')) {
+                map.removeLayer('landcover-fill');
+            }
+            if (map.getLayer('landcover-outline')) {
+                map.removeLayer('landcover-outline');
+            }
+            if (map.getSource('landcover')) {
+                map.removeSource('landcover');
+            }
+
+            try {
+                // Add PMTiles source
+                map.addSource('landcover', {
+                    type: 'vector',
+                    url: `pmtiles://${url}`
+                });
+
+                // Add fill layer
+                map.addLayer({
+                    id: 'landcover-fill',
+                    type: 'fill',
+                    source: 'landcover',
+                    'source-layer': 'landcover',
+                    paint: {
+                        'fill-color': buildFillColorExpression(),
+                        'fill-opacity': 0.7
+                    }
+                });
+
+                // Add outline layer
+                map.addLayer({
+                    id: 'landcover-outline',
+                    type: 'line',
+                    source: 'landcover',
+                    'source-layer': 'landcover',
+                    paint: {
+                        'line-color': '#333333',
+                        'line-width': [
+                            'interpolate', ['linear'], ['zoom'],
+                            8, 0,
+                            12, 0.5,
+                            16, 1
+                        ],
+                        'line-opacity': 0.5
+                    }
+                });
+
+                // Setup hover interaction
+                setupHoverInteraction();
+
+                // Update URL with PMTiles parameter
+                const newUrl = new URL(window.location);
+                newUrl.searchParams.set('pmtiles', url);
+                window.history.replaceState({}, '', newUrl);
+
+            } catch (error) {
+                console.error('Error loading PMTiles:', error);
+                alert('Error loading PMTiles: ' + error.message);
+            }
+        }
+
+        function setupHoverInteraction() {
+            const hoverInfo = document.getElementById('hover-info');
+            const hoverClass = document.getElementById('hover-class');
+
+            map.on('mousemove', 'landcover-fill', (e) => {
+                if (e.features.length > 0) {
+                    const feature = e.features[0];
+                    const classId = feature.properties.class;
+                    const classInfo = LAND_COVER_CLASSES[classId] || { name: 'Unknown' };
+                    
+                    hoverClass.textContent = classInfo.name;
+                    hoverInfo.classList.add('visible');
+                    
+                    map.getCanvas().style.cursor = 'pointer';
+                }
+            });
+
+            map.on('mouseleave', 'landcover-fill', () => {
+                hoverInfo.classList.remove('visible');
+                map.getCanvas().style.cursor = '';
+            });
+        }
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', initMap);
+    </script>
+</body>
+</html>
