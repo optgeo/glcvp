@@ -6,7 +6,7 @@ Applies optional smoothing to reduce noise before polygonization.
 
 import argparse
 import numpy as np
-from scipy import ndimage
+from scipy.ndimage import convolve
 
 try:
     from osgeo import gdal
@@ -108,7 +108,7 @@ def apply_mode_filter(data: np.ndarray, window_size: int) -> np.ndarray:
     
     for i, val in enumerate(unique_vals):
         mask = (data == val).astype(np.int32)
-        counts[:, :, i] = ndimage.convolve(mask, footprint, mode='nearest')
+        counts[:, :, i] = convolve(mask, footprint, mode='nearest')
     
     # Find the value with maximum count
     max_indices = np.argmax(counts, axis=2)

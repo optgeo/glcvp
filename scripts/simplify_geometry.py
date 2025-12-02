@@ -78,9 +78,9 @@ def simplify_geometry(input_path: str, output_path: str,
     if "crs" in geojson:
         output_geojson["crs"] = geojson["crs"]
     
-    # Write output
+    # Write output with compact formatting to reduce file size
     with open(output_path, 'w') as f:
-        json.dump(output_geojson, f)
+        json.dump(output_geojson, f, separators=(',', ':'))
     
     print(f"Simplified {len(simplified_features)} features saved to: {output_path}")
 

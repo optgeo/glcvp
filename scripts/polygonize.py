@@ -90,7 +90,7 @@ def polygonize_raster(input_path: str, output_path: str,
     
     # Polygonize
     print("Polygonizing raster...")
-    gdal.Polygonize(band, mask_band, dst_layer, 0, [], callback=gdal.TermProgress_nocb)
+    gdal.Polygonize(band, mask_band, dst_layer, 0, [], callback=gdal.TermProgress)
     
     # Add class names and colors to features
     print("Adding class metadata...")
