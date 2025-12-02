@@ -1,0 +1,11 @@
+# GDAL Python bindings (for raster processing)
+GDAL>=3.0.0
+
+# NumPy (for array operations)
+numpy>=1.20.0
+
+# SciPy (for spatial filtering)
+scipy>=1.7.0
+
+# Shapely (for geometry operations)
+shapely>=2.0.0
